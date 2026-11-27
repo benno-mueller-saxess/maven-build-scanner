@@ -5,7 +5,8 @@
 ## What Is Maven Build Scanner?
 
 Maven Build Scanner is a tool that hooks into Maven builds and produces reports and charts that breakdown the time Maven
-spends doing different tasks. These reports provide insights into your builds that can be used to tune it.
+spends doing different tasks and the memory the build uses while doing them. These reports provide insights into your
+builds that can be used to tune it.
 
 It's been designed to work with large and complex builds; ones with hundreds of modules and plugins.
 
@@ -120,6 +121,7 @@ docker-compose up -d
 This will print launch the server listening on port `3000. The report will show:
 
 * A timeline of the build, so you can see how effective concurrency is being used.
+* A memory chart of the build (see [Memory sampling](#memory-sampling)).
 * A pie chart showing the Maven plugins that took the longest.
 * A module-by-module breakdown of tasks.
 * Links to reports on previous builds.
