@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import javax.inject.Named;
@@ -40,6 +41,7 @@ public class LifecycleProfiler extends AbstractEventSpy {
   private DataWriter dataWriter;
   private SessionProfile sessionProfile;
   private long lastCheckPoint = currentTimeMillis();
+  private final MemorySampler memorySampler = new MemorySampler();
 
   public LifecycleProfiler() {
     this(DiskDataWriter::new);
@@ -95,8 +97,11 @@ public class LifecycleProfiler extends AbstractEventSpy {
                     0,
                     0,
                     0,
-                    Status.PENDING);
+                    Status.PENDING,
+                    MemorySampler.launcher(),
+                    new CopyOnWriteArrayList<>());
             sessionProfile.setStartTime(currentTimeMillis());
+            memorySampler.start(sessionProfile.getMemorySamples());
 
             LOGGER.info(
                 "Creating Maven build scanner session profile "
@@ -106,16 +111,13 @@ public class LifecycleProfiler extends AbstractEventSpy {
 
             ProjectDependencyGraph projectDependencyGraph = session.getProjectDependencyGraph();
             List<MavenProject> sortedProjects = projectDependencyGraph.getSortedProjects();
-            sortedProjects.forEach(
-                dependency -> {
-                  Project childProject =
-                      new Project(
-                          dependency.getGroupId(),
-                          dependency.getArtifactId(),
-                          dependency.getVersion());
-                  sessionProfile.addProjectProfile(
-                      new ProjectProfile(childProject, new ArrayList<>(), Status.PENDING, 0, 0, 0));
-                });
+            sortedProjects.forEach(dependency -> {
+              Project childProject =
+                  new Project(
+                      dependency.getGroupId(), dependency.getArtifactId(), dependency.getVersion());
+              sessionProfile.addProjectProfile(
+                  new ProjectProfile(childProject, new ArrayList<>(), Status.PENDING, 0, 0, 0));
+            });
 
             dataWriter = dataStorageFactory.apply(sessionProfile);
             dataWriter.open();
@@ -125,6 +127,9 @@ public class LifecycleProfiler extends AbstractEventSpy {
           {
             MavenSession session = executionEvent.getSession();
             sessionProfile.setEndTime(currentTimeMillis());
+            memorySampler.stop();
+            // a final sample guarantees at least one, even for builds shorter than the interval
+            sessionProfile.getMemorySamples().add(memorySampler.sample());
 
             if (session.getResult().hasExceptions()) {
               sessionProfile.setStatus(Status.FAILED);
@@ -245,7 +250,7 @@ public class LifecycleProfiler extends AbstractEventSpy {
   private String command(MavenExecutionRequest request) {
     List<String> out = new ArrayList<>();
 
-    out.add("mvn");
+    out.add(MemorySampler.launcher());
 
     out.add("-s " + request.getUserSettingsFile());
 
