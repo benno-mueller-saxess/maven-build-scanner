@@ -442,6 +442,9 @@
             $(this).prop("disabled", true);
             $.ajax({url: "/api/v1/groups/" + encodeURIComponent(groupId), method: "DELETE"})
                 .done(function () {
+                    if (openGroups.indexOf(groupId) >= 0) {
+                        saveOpenGroups([]); // an expanded group is gone: start with everything collapsed
+                    }
                     var showsDeletedGroup = (projectId || "").indexOf(groupId + ":") === 0;
                     window.location.href = showsDeletedGroup ? "/" : window.location.href;
                 })
@@ -461,15 +464,18 @@
             return [];
         }
     })();
-    var rememberOpenGroups = function () {
-        openGroups = $("details.project-group[open]").map(function () {
-            return $(this).data("group");
-        }).get();
+    var saveOpenGroups = function (groups) {
+        openGroups = groups;
         try {
-            localStorage.setItem("openGroups", JSON.stringify(openGroups));
+            localStorage.setItem("openGroups", JSON.stringify(groups));
         } catch (e) {
             // ponytail: without storage the tree simply starts collapsed
         }
+    };
+    var rememberOpenGroups = function () {
+        saveOpenGroups($("details.project-group[open]").map(function () {
+            return $(this).data("group");
+        }).get());
     };
 
     $.getJSON("/api/v1/project-summaries?r=" + Math.random(), function (data) {
@@ -489,7 +495,7 @@
         $.each(groupIds, function (index, groupId) {
             var projects = groups[groupId];
             var details = $("<details/>", {class: "project-group", "data-group": groupId})
-                .prop("open", openGroups.indexOf(groupId) >= 0 || (projectId || "").indexOf(groupId + ":") === 0)
+                .prop("open", openGroups.indexOf(groupId) >= 0)
                 .on("toggle", rememberOpenGroups);
             $("<summary/>", {
                 class: "nav-link",
