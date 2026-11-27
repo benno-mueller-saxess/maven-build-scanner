@@ -8,11 +8,15 @@ import static org.apache.maven.execution.ExecutionEvent.Type.ProjectStarted;
 import static org.apache.maven.execution.ExecutionEvent.Type.ProjectSucceeded;
 import static org.apache.maven.execution.ExecutionEvent.Type.SessionEnded;
 import static org.apache.maven.execution.ExecutionEvent.Type.SessionStarted;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
 import com.intuit.maven.extensions.build.scanner.infra.DataWriter;
+import com.intuit.maven.extensions.build.scanner.model.SessionProfile;
 import java.io.File;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.maven.execution.ExecutionEvent;
 import org.apache.maven.model.Plugin;
 import org.apache.maven.plugin.MojoExecution;
@@ -21,19 +25,22 @@ import org.junit.Test;
 
 public class LifecycleProfilerTest {
 
+  private final AtomicReference<SessionProfile> writtenProfile = new AtomicReference<>();
+
   private final LifecycleProfiler sessionProfileRenderer =
-      new LifecycleProfiler(
-          sessionProfile ->
-              new DataWriter() {
-                @Override
-                public void open() {}
+      new LifecycleProfiler(sessionProfile -> {
+        writtenProfile.set(sessionProfile);
+        return new DataWriter() {
+          @Override
+          public void open() {}
 
-                @Override
-                public void checkPoint() {}
+          @Override
+          public void checkPoint() {}
 
-                @Override
-                public void close() {}
-              });
+          @Override
+          public void close() {}
+        };
+      });
 
   private static MojoExecution mojoExecution(String test) {
     Plugin p = new Plugin();
@@ -77,5 +84,17 @@ public class LifecycleProfilerTest {
       sessionProfileRenderer.onEvent(event);
       Thread.sleep(2);
     }
+  }
+
+  @Test
+  public void sessionProfileRecordsLauncherAndMemory() {
+    final MavenProject project = project("test-a");
+
+    sessionProfileRenderer.onEvent(
+        new TestExecutionEvent(SessionStarted, project, null, Arrays.asList(project)));
+    sessionProfileRenderer.onEvent(new TestExecutionEvent(SessionEnded, project));
+
+    assertEquals("mvn", writtenProfile.get().getLauncher());
+    assertFalse(writtenProfile.get().getMemorySamples().isEmpty());
   }
 }
