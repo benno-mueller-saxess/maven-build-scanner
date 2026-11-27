@@ -395,7 +395,8 @@
                 parseStatus(data.status) +
                 "<span data-feather='git-branch'></span> " + data.branch + " " +
                 data.username + "@" + data.hostname + " " +
-                parseDuration(data.duration)
+                parseDuration(data.duration) +
+                (data.launcher ? " <span class='badge badge-secondary'>" + data.launcher + "</span>" : "")
             }).appendTo("main");
 
             var pre = $("<p/>", {
@@ -438,7 +439,38 @@
 
 
             $("<div id='timeline' style='height: 500px;'/>").appendTo("main");
+            var memorySamples = data.memorySamples || [];
+            if (memorySamples.length > 0) {
+                $("<div id='memoryChart' style='height: 350px;'/>").appendTo("main");
+            }
             $("<div id='mojoPieChart' style='height: 500px;'/>").appendTo("main");
+
+            // Memory per sample in GB; -1 (not measurable on this platform) becomes a gap
+            function drawMemoryChart() {
+                if (memorySamples.length === 0) {
+                    return;
+                }
+                var gigabytes = function (bytes) {
+                    return bytes < 0 ? null : bytes / 1073741824;
+                };
+                var rows = [['Time', 'Maven heap', 'Forked JVMs (RSS)', 'Available', 'Swap used']];
+                $.each(memorySamples, function (index, sample) {
+                    rows.push([new Date(sample.time), gigabytes(sample.heapUsed), gigabytes(sample.childRss),
+                        gigabytes(sample.memAvailable), gigabytes(sample.swapUsed)]);
+                });
+                var colors = chartColors();
+                var textStyle = {color: colors.text};
+                new google.visualization.LineChart(document.getElementById('memoryChart')).draw(
+                    google.visualization.arrayToDataTable(rows), {
+                        title: 'Memory (GB)',
+                        backgroundColor: colors.background,
+                        titleTextStyle: textStyle,
+                        legend: {position: 'bottom', textStyle: textStyle},
+                        hAxis: {textStyle: textStyle, gridlines: {color: 'transparent'}},
+                        vAxis: {textStyle: textStyle, minValue: 0, gridlines: {color: theme.isDark() ? '#3a3d42' : '#e0e0e0'}},
+                        interpolateNulls: false
+                    });
+            }
 
             let drawTimeline = function () {
 
@@ -486,8 +518,10 @@
 
             setTimeout(drawTimeline, 1000);
             setTimeout(drawMojoPieChart, 1000);
+            setTimeout(drawMemoryChart, 1000);
             theme.onChange(drawTimeline);
             theme.onChange(drawMojoPieChart);
+            theme.onChange(drawMemoryChart);
 
 
             // table
