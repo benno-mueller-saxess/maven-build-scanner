@@ -483,17 +483,14 @@
             return b.latestSessionSummary.startTime - a.latestSessionSummary.startTime;
         };
 
-        // one collapsible node per groupId, groups and projects ordered by their latest build
+        // one collapsible node per groupId, groups alphabetically, projects by their latest build
         var groups = {};
         $.each(data, function (id, projectSummary) {
             (groups[projectSummary.groupId] = groups[projectSummary.groupId] || []).push(projectSummary);
         });
-        var groupIds = Object.keys(groups).sort(function (a, b) {
-            return latestFirst(groups[a].sort(latestFirst)[0], groups[b].sort(latestFirst)[0]);
-        });
 
-        $.each(groupIds, function (index, groupId) {
-            var projects = groups[groupId];
+        $.each(Object.keys(groups).sort(), function (index, groupId) {
+            var projects = groups[groupId].sort(latestFirst);
             var details = $("<details/>", {class: "project-group", "data-group": groupId})
                 .prop("open", openGroups.indexOf(groupId) >= 0)
                 .on("toggle", rememberOpenGroups);
