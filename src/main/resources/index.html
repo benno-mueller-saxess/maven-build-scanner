@@ -379,15 +379,14 @@
     var projectId = $.urlParam("projectId");
     var sessionId = $.urlParam("sessionId");
 
-    if (projectId != null) {
+    // build list of a project; on a single build's page it is not needed
+    if (projectId != null && sessionId == null) {
         $.getJSON("/api/v1/session-summaries/" + projectId.replace(":", "%3A") + "?r=" + Math.random(), function (data) {
 
             var items = [];
             $.each(data, function (id, sessionSummary) {
                 items.push(sessionSummary);
             });
-
-            var ul = $("<ul/>", {class: "nav flex-column"});
 
             var table = $("<table/>", {class: "table"});
 
@@ -408,13 +407,6 @@
                 return b.startTime - a.startTime;
             }).slice(0, maxRecords), function (index, sessionSummary) {
 
-                $("<li/>", {
-                    class: "nav-item session-summary",
-                    html: "<a class='nav-link " + (sessionId === sessionSummary.id ? "active" : "") + "' href='/?projectId=" + projectId + "&sessionId=" + sessionSummary.id + "'><span data-feather='target'></span> "
-                    + parseAgo(parseInt(sessionSummary.startTime)) + "  " + parseStatus(sessionSummary.status) + "</a>"
-                }).appendTo(ul);
-
-
                 tbody.append("<tr>" +
                     "<td><a href='?projectId=" + projectId + "&sessionId=" + sessionSummary.id + "'><span data-feather='target'></span> " + parseAgo(sessionSummary.startTime) + "</a></td>" +
                     "<td>" + parseStatus(sessionSummary.status) + "</td>" +
@@ -426,12 +418,8 @@
             });
 
 
-            if (sessionId == null) {
-                $("<h1/>", {html: "<span data-feather='package'></span> " + projectId}).appendTo("main");
-                table.appendTo("main");
-            } else {
-                ul.appendTo("#nav");
-            }
+            $("<h1/>", {html: "<span data-feather='package'></span> " + projectId}).appendTo("main");
+            table.appendTo("main");
             feather.replace();
         });
     }
@@ -508,7 +496,8 @@
                 .prop("open", openGroups.indexOf(groupId) >= 0)
                 .on("toggle", rememberOpenGroups);
             $("<summary/>", {
-                class: "nav-link",
+                // marked as well, so the current project can be found while its group is collapsed
+                class: "nav-link" + ((projectId || "").indexOf(groupId + ":") === 0 ? " active" : ""),
                 html: "<span data-feather='folder'></span> " + groupId +
                     " <span class='badge badge-secondary'>" + projects.length + "</span>"
             }).append($("<button/>", {
@@ -525,8 +514,7 @@
                 var id = projectSummary.groupId + ":" + projectSummary.artifactId;
                 var item = $("<li/>", {
                     class: "nav-item",
-                    id: projectSummary.id,
-                    html: "<a class='nav-link " + (projectId === projectSummary.id ? "active" : "") + "' href=\"?projectId=" + id + "\">" +
+                    html: "<a class='nav-link " + (projectId === id ? "active" : "") + "' href=\"?projectId=" + id + "\">" +
                     "<span data-feather='package'></span> " + projectSummary.artifactId + " <span class='session-summary'>" + parseAgo(projectSummary.latestSessionSummary.startTime) + " " + parseStatus(projectSummary.latestSessionSummary.status) + "</span></a>"
                 }).appendTo(list);
                 item.find("a").append($("<button/>", {
