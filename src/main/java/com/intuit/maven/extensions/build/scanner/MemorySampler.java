@@ -34,12 +34,10 @@ class MemorySampler {
   }
 
   void start(final List<MemorySample> samples) {
+    // virtual threads are always daemon threads, so the sampler never keeps Maven alive
     executor =
-        Executors.newSingleThreadScheduledExecutor(runnable -> {
-          final Thread thread = new Thread(runnable, "maven-build-scanner-memory-sampler");
-          thread.setDaemon(true);
-          return thread;
-        });
+        Executors.newSingleThreadScheduledExecutor(
+            Thread.ofVirtual().name("maven-build-scanner-memory-sampler").factory());
     executor.scheduleAtFixedRate(
         () -> samples.add(sample()), 0, INTERVAL_MILLIS, TimeUnit.MILLISECONDS);
   }
