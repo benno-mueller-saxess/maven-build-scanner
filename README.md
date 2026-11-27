@@ -59,9 +59,16 @@ java -jar $output
 This will print out a URL to the report. The report will show:
 
 * A timeline of the build, so you can see how effective concurrency is being used.
+* A memory chart of the build (see [Memory sampling](#memory-sampling)).
 * A pie chart showing the Maven plugins that took the longest.
 * A module-by-module breakdown of tasks.
 * Links to reports on previous builds.
+
+The release `v2.0.0` above predates memory sampling; to get it, build the jar yourself (`mvn package`) and copy
+`target/maven-build-scanner-jar-with-dependencies.jar` instead.
+
+**mvnd** ships its own Maven and does not load extensions from Maven's `lib/ext`. Copy the jar into
+`<mvnd-home>/mvn/lib/ext` as well and restart the daemons with `mvnd --stop`.
 
 #### Uninstall
 
@@ -117,6 +124,9 @@ This will print launch the server listening on port `3000. The report will show:
 * A module-by-module breakdown of tasks.
 * Links to reports on previous builds.
 
+Note: Maven looks for `.mvn/extensions.xml` from the project directory upwards. A `~/.mvn/extensions.xml` therefore
+applies to every project below your home directory that has no `.mvn` of its own.
+
 #### Uninstall
 
 - Remove the entry in the `extensions.xml`
@@ -125,3 +135,21 @@ This will print launch the server listening on port `3000. The report will show:
 ```bash
 docker compose stop && docker compose rm
 ```
+
+## Memory sampling
+
+Parallel builds (`-T`, mvnd's default of cores − 1 threads, surefire/failsafe `forkCount`) can run out of memory and
+start swapping, which makes a build *slower* than a sequential one. To make this visible, the extension samples once
+per second while the build runs:
+
+| Value | Source | Platforms |
+|---|---|---|
+| Heap used by the Maven JVM (with mvnd: the daemon) | JMX `MemoryMXBean` | all |
+| Number and resident memory (RSS) of forked processes, e.g. test JVMs | `ProcessHandle.descendants()` + `/proc/<pid>/status` | Linux |
+| Available memory (`MemAvailable`), swap used, load average | `/proc/meminfo`, `/proc/loadavg` | Linux |
+
+Values that cannot be measured on a platform are stored as `-1` and shown as gaps in the chart. The samples are
+stored in the session profile (`memorySamples`), together with the `launcher` (`mvn` or `mvnd`), shown as a badge
+next to the build.
+
+Requirements: the extension is compiled for **Java 21**, so Maven (or mvnd) has to run on Java 21 or newer.
