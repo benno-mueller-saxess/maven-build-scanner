@@ -2,7 +2,7 @@ services:
     server:
       build: .
       ports:
-        - "3055:3000"
+        - "127.0.0.1:3055:3000"
       volumes:
         - "${HOME}/.mvn:/root/.mvn"
       restart: unless-stopped

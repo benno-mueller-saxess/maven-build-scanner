@@ -102,6 +102,50 @@ public class DiskDataStorage {
     return items;
   }
 
+  public int deleteGroup(final String groupId) {
+    return deleteGroup(new File(RESULTS), groupId);
+  }
+
+  /**
+   * Deletes summaries and profiles of all builds whose project belongs to the group, plus the
+   * group's project summaries. File names come from the stored ids, never from the request.
+   *
+   * @return number of deleted builds
+   */
+  static int deleteGroup(final File results, final String groupId) {
+    final File sessionSummaries = new File(results, "session-summaries");
+    final File sessionProfiles = new File(results, "session-profiles");
+    int deletedBuilds = 0;
+    for (final File file : filesIn(sessionSummaries)) {
+      final SessionSummary summary = readOrNull(file, SessionSummary.class);
+      if (summary != null && groupId.equals(summary.getProject().getGroupId())) {
+        new File(sessionProfiles, summary.getId() + ".json").delete();
+        file.delete();
+        deletedBuilds++;
+      }
+    }
+    for (final File file : filesIn(new File(results, "project-summaries"))) {
+      final ProjectSummary summary = readOrNull(file, ProjectSummary.class);
+      if (summary != null && groupId.equals(summary.getGroupId())) {
+        file.delete();
+      }
+    }
+    return deletedBuilds;
+  }
+
+  private static File[] filesIn(final File directory) {
+    final File[] files = directory.listFiles();
+    return files == null ? new File[0] : files;
+  }
+
+  private static <T> T readOrNull(final File file, final Class<T> type) {
+    try {
+      return MAPPER.readValue(file, type);
+    } catch (IOException e) {
+      return null;
+    }
+  }
+
   @SneakyThrows
   public SessionProfile getSessionProfile(String id) {
     return MAPPER.readValue(

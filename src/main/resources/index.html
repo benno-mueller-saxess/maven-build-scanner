@@ -78,6 +78,31 @@
             cursor: pointer;
         }
 
+        .sidebar .delete-group {
+            visibility: hidden;
+            line-height: 1;
+        }
+
+        /* only on hover/focus, so the tree stays calm and a misclick is less likely */
+        .sidebar summary:hover .delete-group,
+        .sidebar .delete-group:focus {
+            visibility: visible;
+        }
+
+        html[data-theme="dark"] .modal-content {
+            background-color: #26282c;
+            color: #dee2e6;
+        }
+
+        html[data-theme="dark"] .modal-header,
+        html[data-theme="dark"] .modal-footer {
+            border-color: #3a3d42;
+        }
+
+        html[data-theme="dark"] .close {
+            color: #dee2e6;
+        }
+
         .sidebar details > ul {
             padding-left: .5rem;
         }
@@ -237,6 +262,27 @@
     </div>
 </div>
 
+<div class="modal fade" id="delete-group-dialog" tabindex="-1" role="dialog" aria-labelledby="delete-group-title" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="delete-group-title">Delete builds</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <p>Delete all builds of <strong id="delete-group-name"></strong>
+                    (<span id="delete-group-projects"></span> projects)?</p>
+                <p class="mb-0">Their files are removed from <code>~/.mvn/scans</code>. This cannot be undone.</p>
+                <p class="text-danger mb-0 mt-2" id="delete-group-error"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" id="delete-group-confirm">Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Bootstrap core JavaScript
 ================================================== -->
 <!-- Placed at the end of the document so the pages load faster -->
@@ -388,6 +434,25 @@
         });
     }
 
+    function confirmDeleteGroup(groupId, projectCount) {
+        $("#delete-group-name").text(groupId);
+        $("#delete-group-projects").text(projectCount);
+        $("#delete-group-error").text("");
+        $("#delete-group-confirm").prop("disabled", false).off("click").on("click", function () {
+            $(this).prop("disabled", true);
+            $.ajax({url: "/api/v1/groups/" + encodeURIComponent(groupId), method: "DELETE"})
+                .done(function () {
+                    var showsDeletedGroup = (projectId || "").indexOf(groupId + ":") === 0;
+                    window.location.href = showsDeletedGroup ? "/" : window.location.href;
+                })
+                .fail(function (xhr) {
+                    $("#delete-group-error").text("Deleting failed: " + (xhr.responseText || xhr.statusText));
+                    $("#delete-group-confirm").prop("disabled", false);
+                });
+        });
+        $("#delete-group-dialog").modal("show");
+    }
+
     // which project groups are expanded; a per-viewer convenience, so losing it is harmless
     var openGroups = (function () {
         try {
@@ -430,7 +495,15 @@
                 class: "nav-link",
                 html: "<span data-feather='folder'></span> " + groupId +
                     " <span class='badge badge-secondary'>" + projects.length + "</span>"
-            }).appendTo(details);
+            }).append($("<button/>", {
+                type: "button",
+                class: "btn btn-link btn-sm p-0 ml-1 text-danger delete-group",
+                title: "Delete all builds of " + groupId,
+                html: "<span data-feather='trash-2'></span>"
+            }).on("click", function (event) {
+                event.preventDefault(); // do not toggle the group
+                confirmDeleteGroup(groupId, projects.length);
+            })).appendTo(details);
             var list = $("<ul/>", {class: "nav flex-column"}).appendTo(details);
             $.each(projects, function (index, projectSummary) {
                 $("<li/>", {

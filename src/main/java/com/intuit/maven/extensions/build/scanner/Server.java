@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.io.IOUtils;
 
 public class Server {
@@ -40,7 +41,6 @@ public class Server {
           String projectId = t.getRequestURI().getPath().split("/")[4];
           String groupId = projectId.split(":")[0];
           String artifactId = projectId.split(":")[1];
-          ;
           try {
             List<SessionSummary> items = diskDataStorage.listSessionSummaries(groupId, artifactId);
             t.sendResponseHeaders(200, 0);
@@ -75,6 +75,26 @@ public class Server {
             List<ProjectSummary> items = diskDataStorage.listProjectSummaries();
             t.sendResponseHeaders(200, 0);
             MAPPER.writeValue(t.getResponseBody(), items);
+          } catch (Throwable e) {
+            t.sendResponseHeaders(500, e.toString().length());
+            t.getResponseBody().write(e.toString().getBytes());
+          } finally {
+            t.close();
+          }
+        });
+
+    server.createContext(
+        "/api/v1/groups/",
+        t -> {
+          try {
+            if (!"DELETE".equals(t.getRequestMethod())) {
+              t.sendResponseHeaders(405, -1);
+              return;
+            }
+            String groupId = t.getRequestURI().getPath().split("/")[4];
+            int deletedBuilds = diskDataStorage.deleteGroup(groupId);
+            t.sendResponseHeaders(200, 0);
+            MAPPER.writeValue(t.getResponseBody(), Map.of("deletedBuilds", deletedBuilds));
           } catch (Throwable e) {
             t.sendResponseHeaders(500, e.toString().length());
             t.getResponseBody().write(e.toString().getBytes());

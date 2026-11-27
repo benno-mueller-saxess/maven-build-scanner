@@ -5,8 +5,12 @@ import static org.junit.Assert.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.intuit.maven.extensions.build.scanner.model.Project;
+import com.intuit.maven.extensions.build.scanner.model.ProjectSummary;
+import com.intuit.maven.extensions.build.scanner.model.SessionSummary;
+import com.intuit.maven.extensions.build.scanner.model.Status;
 import java.io.File;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.junit.Rule;
@@ -15,6 +19,9 @@ import org.junit.rules.TemporaryFolder;
 
 public class DiskDataStorageTest {
   private static final Project PROJECT = new Project("com.example", "example", "1.0");
+  private static final String DELETED_GROUP = "com.deleted";
+  private static final String KEPT_GROUP = "com.kept";
+  private static final String ARTIFACT = "app";
 
   @Rule public final TemporaryFolder folder = new TemporaryFolder();
 
@@ -37,7 +44,45 @@ public class DiskDataStorageTest {
     assertTrue(projects.isEmpty());
   }
 
+  @Test
+  public void deleteGroupRemovesAllFilesOfThatGroupOnly() throws IOException {
+    writeBuild("deleted-build", DELETED_GROUP);
+    writeBuild("kept-build", KEPT_GROUP);
+
+    final int deletedBuilds = DiskDataStorage.deleteGroup(folder.getRoot(), DELETED_GROUP);
+
+    assertEquals(1, deletedBuilds);
+    assertEquals(List.of("kept-build.json"), fileNames("session-summaries"));
+    assertEquals(List.of("kept-build.json"), fileNames("session-profiles"));
+    assertEquals(List.of(KEPT_GROUP + "-" + ARTIFACT + ".json"), fileNames("project-summaries"));
+  }
+
+  private void writeBuild(final String sessionId, final String groupId) throws IOException {
+    final SessionSummary summary =
+        new SessionSummary(
+            sessionId,
+            new Project(groupId, ARTIFACT, "1"),
+            0,
+            0,
+            "main",
+            "dev",
+            List.of("install"),
+            "host",
+            Status.SUCCEEDED);
+    writeJson("session-summaries/" + sessionId + ".json", summary);
+    writeJson("session-profiles/" + sessionId + ".json", summary);
+    writeJson(
+        "project-summaries/" + groupId + "-" + ARTIFACT + ".json",
+        new ProjectSummary(groupId, ARTIFACT, summary));
+  }
+
+  private List<String> fileNames(final String directory) {
+    return Arrays.stream(new File(folder.getRoot(), directory).list()).sorted().toList();
+  }
+
   private void writeJson(final String fileName, final Object value) throws IOException {
-    new ObjectMapper().writeValue(folder.newFile(fileName), value);
+    final File file = new File(folder.getRoot(), fileName);
+    file.getParentFile().mkdirs();
+    new ObjectMapper().writeValue(file, value);
   }
 }
