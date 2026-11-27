@@ -70,6 +70,18 @@
             font-size: .7rem;
         }
 
+        .sidebar .nav-link {
+            overflow-wrap: anywhere;
+        }
+
+        .sidebar summary.nav-link {
+            cursor: pointer;
+        }
+
+        .sidebar details > ul {
+            padding-left: .5rem;
+        }
+
         [role="main"] {
             padding-top: 48px; /* Space for fixed navbar */
         }
@@ -376,20 +388,59 @@
         });
     }
 
+    // which project groups are expanded; a per-viewer convenience, so losing it is harmless
+    var openGroups = (function () {
+        try {
+            return JSON.parse(localStorage.getItem("openGroups")) || [];
+        } catch (e) {
+            return [];
+        }
+    })();
+    var rememberOpenGroups = function () {
+        openGroups = $("details.project-group[open]").map(function () {
+            return $(this).data("group");
+        }).get();
+        try {
+            localStorage.setItem("openGroups", JSON.stringify(openGroups));
+        } catch (e) {
+            // ponytail: without storage the tree simply starts collapsed
+        }
+    };
+
     $.getJSON("/api/v1/project-summaries?r=" + Math.random(), function (data) {
-        var items = [];
-        $.each(data, function (id, projectSummary) {
-            items.push(projectSummary);
-        });
-        $.each(items.sort(function (a, b) {
+        var latestFirst = function (a, b) {
             return b.latestSessionSummary.startTime - a.latestSessionSummary.startTime;
-        }).slice(0, maxRecords), function (index, projectSummary) {
-            $("<li/>", {
-                class: "nav-item",
-                id: projectSummary.id,
-                html: "<a class='nav-link " + (projectId === projectSummary.id ? "active" : "") + "' href=\"?projectId=" + projectSummary.groupId + ":" + projectSummary.artifactId + "\">" +
-                "<span data-feather='package'></span> " + projectSummary.artifactId + " <span class='session-summary'>" + parseAgo(projectSummary.latestSessionSummary.startTime) + " " + parseStatus(projectSummary.latestSessionSummary.status) + "</span></a>"
-            }).appendTo("#nav");
+        };
+
+        // one collapsible node per groupId, groups and projects ordered by their latest build
+        var groups = {};
+        $.each(data, function (id, projectSummary) {
+            (groups[projectSummary.groupId] = groups[projectSummary.groupId] || []).push(projectSummary);
+        });
+        var groupIds = Object.keys(groups).sort(function (a, b) {
+            return latestFirst(groups[a].sort(latestFirst)[0], groups[b].sort(latestFirst)[0]);
+        });
+
+        $.each(groupIds, function (index, groupId) {
+            var projects = groups[groupId];
+            var details = $("<details/>", {class: "project-group", "data-group": groupId})
+                .prop("open", openGroups.indexOf(groupId) >= 0 || (projectId || "").indexOf(groupId + ":") === 0)
+                .on("toggle", rememberOpenGroups);
+            $("<summary/>", {
+                class: "nav-link",
+                html: "<span data-feather='folder'></span> " + groupId +
+                    " <span class='badge badge-secondary'>" + projects.length + "</span>"
+            }).appendTo(details);
+            var list = $("<ul/>", {class: "nav flex-column"}).appendTo(details);
+            $.each(projects, function (index, projectSummary) {
+                $("<li/>", {
+                    class: "nav-item",
+                    id: projectSummary.id,
+                    html: "<a class='nav-link " + (projectId === projectSummary.id ? "active" : "") + "' href=\"?projectId=" + projectSummary.groupId + ":" + projectSummary.artifactId + "\">" +
+                    "<span data-feather='package'></span> " + projectSummary.artifactId + " <span class='session-summary'>" + parseAgo(projectSummary.latestSessionSummary.startTime) + " " + parseStatus(projectSummary.latestSessionSummary.status) + "</span></a>"
+                }).appendTo(list);
+            });
+            $("<li/>", {class: "nav-item"}).append(details).appendTo("#nav");
         });
 
         feather.replace();
