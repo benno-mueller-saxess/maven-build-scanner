@@ -103,6 +103,27 @@ public class Server {
           }
         });
 
+    server.createContext(
+        "/api/v1/projects/",
+        t -> {
+          try {
+            if (!"DELETE".equals(t.getRequestMethod())) {
+              t.sendResponseHeaders(405, -1);
+              return;
+            }
+            String[] groupAndArtifact = t.getRequestURI().getPath().split("/")[4].split(":");
+            int deletedBuilds =
+                diskDataStorage.deleteProject(groupAndArtifact[0], groupAndArtifact[1]);
+            t.sendResponseHeaders(200, 0);
+            MAPPER.writeValue(t.getResponseBody(), Map.of("deletedBuilds", deletedBuilds));
+          } catch (Throwable e) {
+            t.sendResponseHeaders(500, e.toString().length());
+            t.getResponseBody().write(e.toString().getBytes());
+          } finally {
+            t.close();
+          }
+        });
+
     System.out.println("Open http://localhost:3000 to view build scan results");
     server.start();
   }

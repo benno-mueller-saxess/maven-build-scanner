@@ -138,6 +138,12 @@ applies to every project below your home directory that has no `.mvn` of its own
 docker compose stop && docker compose rm
 ```
 
+## Deleting builds
+
+Hovering over a group or a project in the sidebar shows a trash icon. After confirming the dialog, the server deletes
+all builds of that group or project, including their files in `~/.mvn/scans`. This cannot be undone. The server
+listens on `127.0.0.1` only (see `docker-compose.yml`), so nobody else on the network can delete your scans.
+
 ## Skipping builds by goal
 
 Formatting or help runs (e.g. `spotless:apply` triggered by an IDE or a tool after each change) say nothing about build

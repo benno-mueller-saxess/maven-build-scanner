@@ -78,14 +78,17 @@
             cursor: pointer;
         }
 
-        .sidebar .delete-group {
+        .sidebar .delete-group,
+        .sidebar .delete-build {
             visibility: hidden;
             line-height: 1;
         }
 
         /* only on hover/focus, so the tree stays calm and a misclick is less likely */
         .sidebar summary:hover .delete-group,
-        .sidebar .delete-group:focus {
+        .sidebar .nav-item > a:hover .delete-build,
+        .sidebar .delete-group:focus,
+        .sidebar .delete-build:focus {
             visibility: visible;
         }
 
@@ -262,22 +265,21 @@
     </div>
 </div>
 
-<div class="modal fade" id="delete-group-dialog" tabindex="-1" role="dialog" aria-labelledby="delete-group-title" aria-hidden="true">
+<div class="modal fade" id="delete-dialog" tabindex="-1" role="dialog" aria-labelledby="delete-title" aria-hidden="true">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="delete-group-title">Delete builds</h5>
+                <h5 class="modal-title" id="delete-title">Delete builds</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
             </div>
             <div class="modal-body">
-                <p>Delete all builds of <strong id="delete-group-name"></strong>
-                    (<span id="delete-group-projects"></span> projects)?</p>
+                <p>Delete all builds of <strong id="delete-name"></strong><span id="delete-detail"></span>?</p>
                 <p class="mb-0">Their files are removed from <code>~/.mvn/scans</code>. This cannot be undone.</p>
-                <p class="text-danger mb-0 mt-2" id="delete-group-error"></p>
+                <p class="text-danger mb-0 mt-2" id="delete-error"></p>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-danger" id="delete-group-confirm">Delete</button>
+                <button type="button" class="btn btn-danger" id="delete-confirm">Delete</button>
             </div>
         </div>
     </div>
@@ -434,26 +436,37 @@
         });
     }
 
-    function confirmDeleteGroup(groupId, projectCount) {
-        $("#delete-group-name").text(groupId);
-        $("#delete-group-projects").text(projectCount);
-        $("#delete-group-error").text("");
-        $("#delete-group-confirm").prop("disabled", false).off("click").on("click", function () {
+    // shared by group and project deletion; afterDelete decides where to go next
+    function confirmDelete(name, detail, url, afterDelete) {
+        $("#delete-name").text(name);
+        $("#delete-detail").text(detail);
+        $("#delete-error").text("");
+        $("#delete-confirm").prop("disabled", false).off("click").on("click", function () {
             $(this).prop("disabled", true);
-            $.ajax({url: "/api/v1/groups/" + encodeURIComponent(groupId), method: "DELETE"})
-                .done(function () {
-                    if (openGroups.indexOf(groupId) >= 0) {
-                        saveOpenGroups([]); // an expanded group is gone: start with everything collapsed
-                    }
-                    var showsDeletedGroup = (projectId || "").indexOf(groupId + ":") === 0;
-                    window.location.href = showsDeletedGroup ? "/" : window.location.href;
-                })
+            $.ajax({url: url, method: "DELETE"})
+                .done(afterDelete)
                 .fail(function (xhr) {
-                    $("#delete-group-error").text("Deleting failed: " + (xhr.responseText || xhr.statusText));
-                    $("#delete-group-confirm").prop("disabled", false);
+                    $("#delete-error").text("Deleting failed: " + (xhr.responseText || xhr.statusText));
+                    $("#delete-confirm").prop("disabled", false);
                 });
         });
-        $("#delete-group-dialog").modal("show");
+        $("#delete-dialog").modal("show");
+    }
+
+    function confirmDeleteGroup(groupId, projectCount) {
+        confirmDelete(groupId, " (" + projectCount + " projects)", "/api/v1/groups/" + encodeURIComponent(groupId), function () {
+            if (openGroups.indexOf(groupId) >= 0) {
+                saveOpenGroups([]); // an expanded group is gone: start with everything collapsed
+            }
+            var showsDeletedGroup = (projectId || "").indexOf(groupId + ":") === 0;
+            window.location.href = showsDeletedGroup ? "/" : window.location.href;
+        });
+    }
+
+    function confirmDeleteProject(id) {
+        confirmDelete(id, "", "/api/v1/projects/" + encodeURIComponent(id), function () {
+            window.location.href = projectId === id ? "/" : window.location.href;
+        });
     }
 
     // which project groups are expanded; a per-viewer convenience, so losing it is harmless
@@ -509,12 +522,22 @@
             })).appendTo(details);
             var list = $("<ul/>", {class: "nav flex-column"}).appendTo(details);
             $.each(projects, function (index, projectSummary) {
-                $("<li/>", {
+                var id = projectSummary.groupId + ":" + projectSummary.artifactId;
+                var item = $("<li/>", {
                     class: "nav-item",
                     id: projectSummary.id,
-                    html: "<a class='nav-link " + (projectId === projectSummary.id ? "active" : "") + "' href=\"?projectId=" + projectSummary.groupId + ":" + projectSummary.artifactId + "\">" +
+                    html: "<a class='nav-link " + (projectId === projectSummary.id ? "active" : "") + "' href=\"?projectId=" + id + "\">" +
                     "<span data-feather='package'></span> " + projectSummary.artifactId + " <span class='session-summary'>" + parseAgo(projectSummary.latestSessionSummary.startTime) + " " + parseStatus(projectSummary.latestSessionSummary.status) + "</span></a>"
                 }).appendTo(list);
+                item.find("a").append($("<button/>", {
+                    type: "button",
+                    class: "btn btn-link btn-sm p-0 ml-1 text-danger delete-build",
+                    title: "Delete all builds of " + id,
+                    html: "<span data-feather='trash-2'></span>"
+                }).on("click", function (event) {
+                    event.preventDefault(); // do not follow the project link
+                    confirmDeleteProject(id);
+                }));
             });
             $("<li/>", {class: "nav-item"}).append(details).appendTo("#nav");
         });

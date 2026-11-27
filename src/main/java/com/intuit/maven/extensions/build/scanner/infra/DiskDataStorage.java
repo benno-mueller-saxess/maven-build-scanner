@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.function.BiPredicate;
 import lombok.SneakyThrows;
 
 public class DiskDataStorage {
@@ -106,19 +107,35 @@ public class DiskDataStorage {
     return deleteGroup(new File(RESULTS), groupId);
   }
 
+  public int deleteProject(final String groupId, final String artifactId) {
+    return deleteProject(new File(RESULTS), groupId, artifactId);
+  }
+
+  static int deleteGroup(final File results, final String groupId) {
+    return delete(results, (group, artifact) -> groupId.equals(group));
+  }
+
+  static int deleteProject(final File results, final String groupId, final String artifactId) {
+    return delete(
+        results, (group, artifact) -> groupId.equals(group) && artifactId.equals(artifact));
+  }
+
   /**
-   * Deletes summaries and profiles of all builds whose project belongs to the group, plus the
-   * group's project summaries. File names come from the stored ids, never from the request.
+   * Deletes summaries and profiles of all builds whose project matches, plus the matching project
+   * summaries. File names come from the stored ids, never from the request.
    *
    * @return number of deleted builds
    */
-  static int deleteGroup(final File results, final String groupId) {
+  private static int delete(
+      final File results, final BiPredicate<String, String> matchesGroupAndArtifact) {
     final File sessionSummaries = new File(results, "session-summaries");
     final File sessionProfiles = new File(results, "session-profiles");
     int deletedBuilds = 0;
     for (final File file : filesIn(sessionSummaries)) {
       final SessionSummary summary = readOrNull(file, SessionSummary.class);
-      if (summary != null && groupId.equals(summary.getProject().getGroupId())) {
+      if (summary != null
+          && matchesGroupAndArtifact.test(
+              summary.getProject().getGroupId(), summary.getProject().getArtifactId())) {
         new File(sessionProfiles, summary.getId() + ".json").delete();
         file.delete();
         deletedBuilds++;
@@ -126,7 +143,8 @@ public class DiskDataStorage {
     }
     for (final File file : filesIn(new File(results, "project-summaries"))) {
       final ProjectSummary summary = readOrNull(file, ProjectSummary.class);
-      if (summary != null && groupId.equals(summary.getGroupId())) {
+      if (summary != null
+          && matchesGroupAndArtifact.test(summary.getGroupId(), summary.getArtifactId())) {
         file.delete();
       }
     }
