@@ -1,9 +1,8 @@
-version: '3.9'
-
 services:
     server:
       build: .
       ports:
-        - "3000:3000"
+        - "3055:3000"
       volumes:
         - "${HOME}/.mvn:/root/.mvn"
+      restart: unless-stopped
