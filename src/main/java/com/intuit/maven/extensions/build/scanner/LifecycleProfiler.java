@@ -4,6 +4,7 @@ import static java.lang.System.currentTimeMillis;
 
 import com.intuit.maven.extensions.build.scanner.infra.DataWriter;
 import com.intuit.maven.extensions.build.scanner.infra.DiskDataWriter;
+import com.intuit.maven.extensions.build.scanner.infra.IgnoredGoals;
 import com.intuit.maven.extensions.build.scanner.model.*;
 import java.io.File;
 import java.net.InetAddress;
@@ -15,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import javax.inject.Named;
 import javax.inject.Singleton;
 import org.apache.maven.eventspy.AbstractEventSpy;
@@ -39,13 +41,35 @@ public class LifecycleProfiler extends AbstractEventSpy {
   private SessionProfile sessionProfile;
   private long lastCheckPoint = currentTimeMillis();
   private final MemorySampler memorySampler = new MemorySampler();
+  private final Supplier<IgnoredGoals> ignoredGoals;
+  private boolean recording;
 
   public LifecycleProfiler() {
-    this(DiskDataWriter::new);
+    this(DiskDataWriter::new, () -> IgnoredGoals.load(IgnoredGoals.CONFIG));
   }
 
   LifecycleProfiler(Function<SessionProfile, DataWriter> dataStorageFactory) {
+    this(dataStorageFactory, () -> IgnoredGoals.parse(null));
+  }
+
+  LifecycleProfiler(
+      Function<SessionProfile, DataWriter> dataStorageFactory,
+      Supplier<IgnoredGoals> ignoredGoals) {
     this.dataStorageFactory = dataStorageFactory;
+    this.ignoredGoals = ignoredGoals;
+  }
+
+  private boolean shouldRecord(List<String> goals) {
+    IgnoredGoals ignored = ignoredGoals.get();
+    if (ignored.ignores(goals)) {
+      LOGGER.info(
+          "Maven build scanner: build not recorded, all goals {} match ignoredGoals={} in {}",
+          goals,
+          ignored,
+          IgnoredGoals.CONFIG);
+      return false;
+    }
+    return true;
   }
 
   private static Project project(MavenProject mavenProject) {
@@ -70,6 +94,13 @@ public class LifecycleProfiler extends AbstractEventSpy {
     if (event instanceof ExecutionEvent) {
       ExecutionEvent executionEvent = (ExecutionEvent) event;
       MavenProject mavenProject = executionEvent.getProject();
+
+      if (executionEvent.getType() == ExecutionEvent.Type.SessionStarted) {
+        recording = shouldRecord(executionEvent.getSession().getGoals());
+      }
+      if (!recording) {
+        return;
+      }
 
       switch (executionEvent.getType()) {
         case SessionStarted:

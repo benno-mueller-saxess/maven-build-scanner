@@ -138,6 +138,22 @@ applies to every project below your home directory that has no `.mvn` of its own
 docker compose stop && docker compose rm
 ```
 
+## Skipping builds by goal
+
+Formatting or help runs (e.g. `spotless:apply` triggered by an IDE or a tool after each change) say nothing about build
+performance, add a project to the sidebar for every module they touch, and are slowed down by the scanner. Builds whose
+goals are **all** listed in `~/.mvn/scans/build-scanner.properties` are not recorded:
+
+```properties
+# comma-separated, * matches anything
+ignoredGoals=spotless:apply,help:*,dependency:*
+```
+
+A build with `spotless:apply verify` is still recorded. The file is read at the start of every build, so changes apply to
+the next build, also in a running mvnd daemon. A skipped build logs
+`Maven build scanner: build not recorded, all goals [...] match ignoredGoals=...`. Skipped builds are never written, so
+an overly broad pattern loses data; already recorded builds are not affected.
+
 ## Memory sampling
 
 Parallel builds (`-T`, mvnd's default of cores − 1 threads, surefire/failsafe `forkCount`) can run out of memory and

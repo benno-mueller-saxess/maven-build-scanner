@@ -1,5 +1,6 @@
 package com.intuit.maven.extensions.build.scanner;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.apache.maven.execution.DefaultMavenExecutionRequest;
@@ -60,6 +61,11 @@ class TestExecutionEvent implements ExecutionEvent {
     this.project = project;
     this.mojoExecution = mojoExecution;
     this.projects = projects;
+  }
+
+  TestExecutionEvent withGoals(String... goals) {
+    mavenSession.getRequest().setGoals(Arrays.asList(goals));
+    return this;
   }
 
   @Override

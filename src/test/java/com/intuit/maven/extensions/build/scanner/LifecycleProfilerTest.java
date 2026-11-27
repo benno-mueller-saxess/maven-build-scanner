@@ -10,8 +10,10 @@ import static org.apache.maven.execution.ExecutionEvent.Type.SessionEnded;
 import static org.apache.maven.execution.ExecutionEvent.Type.SessionStarted;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 
 import com.intuit.maven.extensions.build.scanner.infra.DataWriter;
+import com.intuit.maven.extensions.build.scanner.infra.IgnoredGoals;
 import com.intuit.maven.extensions.build.scanner.model.SessionProfile;
 import java.io.File;
 import java.util.Arrays;
@@ -96,5 +98,26 @@ public class LifecycleProfilerTest {
 
     assertEquals("mvn", writtenProfile.get().getLauncher());
     assertFalse(writtenProfile.get().getMemorySamples().isEmpty());
+  }
+
+  @Test
+  public void buildWithOnlyIgnoredGoalsIsNotRecorded() {
+    final AtomicReference<SessionProfile> recorded = new AtomicReference<>();
+    final LifecycleProfiler profiler =
+        new LifecycleProfiler(
+            sessionProfile -> {
+              recorded.set(sessionProfile);
+              return null;
+            },
+            () -> IgnoredGoals.parse("spotless:apply"));
+    final MavenProject project = project("test-a");
+
+    profiler.onEvent(
+        new TestExecutionEvent(SessionStarted, project, null, Arrays.asList(project))
+            .withGoals("spotless:apply"));
+    profiler.onEvent(new TestExecutionEvent(ProjectStarted, project));
+    profiler.onEvent(new TestExecutionEvent(SessionEnded, project));
+
+    assertNull(recorded.get());
   }
 }
