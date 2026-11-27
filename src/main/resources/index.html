@@ -586,7 +586,11 @@
             });
 
 
-            $("<div id='timeline' style='height: 500px;'/>").appendTo("main");
+            // one row per thread (about 41px each) plus the axis, instead of a fixed 500px with empty space
+            var threadCount = new Set(mojoProfiles.map(function (row) {
+                return row[0];
+            })).size;
+            $("<div id='timeline'/>").css("height", Math.max(1, threadCount) * 41 + 60).appendTo("main");
             var memorySamples = data.memorySamples || [];
             if (memorySamples.length > 0) {
                 $("<div id='memoryChart' style='height: 350px;'/>").appendTo("main");
