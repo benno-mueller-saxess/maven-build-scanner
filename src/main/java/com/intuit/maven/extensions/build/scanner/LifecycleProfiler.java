@@ -6,11 +6,8 @@ import com.intuit.maven.extensions.build.scanner.infra.DataWriter;
 import com.intuit.maven.extensions.build.scanner.infra.DiskDataWriter;
 import com.intuit.maven.extensions.build.scanner.model.*;
 import java.io.File;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
@@ -82,7 +79,7 @@ public class LifecycleProfiler extends AbstractEventSpy {
             // the top-level project
             // as that indicates quite a different build occurring
             Project project = project(mavenProject);
-            String tag = getBranch(mavenProject);
+            String tag = GitBranch.of(mavenProject.getBasedir());
 
             sessionProfile =
                 new SessionProfile(
@@ -220,30 +217,6 @@ public class LifecycleProfiler extends AbstractEventSpy {
       LOGGER.info("Requesting check-point");
       dataWriter.checkPoint();
       lastCheckPoint = currentTimeMillis();
-    }
-  }
-
-  private String getBranch(MavenProject mavenProject) {
-
-    try {
-      File basedir = mavenProject.getBasedir();
-      File gitHead;
-      do {
-        gitHead = new File(basedir, ".git/HEAD");
-        basedir = basedir.getParentFile();
-      } while (basedir != null && !gitHead.exists());
-
-      if (!gitHead.exists()) {
-        return "&lt;git not found&gt;";
-      }
-
-      //noinspection OptionalGetWithoutIsPresent
-      return Files.readAllLines(gitHead.toPath()).stream()
-          .map(line -> line.replaceFirst(".*/", ""))
-          .findFirst()
-          .get();
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
     }
   }
 
